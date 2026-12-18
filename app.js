@@ -27,6 +27,7 @@ const rankNum = (r) => Number(String(r || "").replace(/\D/g, "")) || 9999;
 // Hosted mode (GitHub Pages): window.SNAPSHOT names a JSON file holding every response the app needs,
 // captured by scripts/team_snapshot.py. Locally, requests go to server.py.
 let SNAP = null;
+if (window.SNAPSHOT && $("refresh")) $("refresh").hidden = true; // hosted: data only changes when the workflow runs
 async function snapshotGet(url) {
   SNAP ||= fetch(`${window.SNAPSHOT}?t=${Date.now()}`, { cache: "no-store" }).then((r) => {
     if (!r.ok) throw new Error(`Couldn't load the data snapshot (HTTP ${r.status}).`);
@@ -227,7 +228,7 @@ function lensInfo() {
 
 function render() {
   $("title").textContent = D.teamName;
-  $("sub").textContent = `${D.leagueName} · ${D.owner} · NFL week ${D.sp} · ${D.scoringName}`;
+  $("sub").textContent = `${D.leagueName} · ${D.owner} · NFL week ${D.sp} · ${D.scoringName}${SNAP ? ` · data from ${kickoff(D.loadedAt)}` : ""}`;
   const lenses = ["week", "ros"];
   $("lens").innerHTML = lenses.map((l) => `<button data-lens="${l}" class="${state.lens === l ? "on" : ""}">${lensLabel(l)}</button>`).join("");
   // Players in your best lineup this week, by projection.
