@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team HQ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">Team HQ</h1>
+    <div class="sub" id="sub">Loading your team…</div>
+    <div class="chips leagues" id="leagues"></div>
+  </div>
+  <button id="refresh" class="ghost" title="Pull fresh data">↻ Refresh</button>
+</header>
+<nav id="nav">
+  <button data-view="lineup" class="on">Start / Sit</button>
+  <button data-view="waivers">Waivers</button>
+  <button data-view="moves">Moves</button>
+  <button data-view="rank">Rankings</button>
+</nav>
+<main>
+  <div id="error" class="error" hidden></div>
+  <div id="lens" class="chips lens"></div>
+  <section id="view-lineup"></section>
+  <section id="view-waivers" hidden></section>
+  <section id="view-moves" hidden></section>
+  <section id="view-rank" hidden></section>
+  <p class="foot" id="foot"></p>
+</main>
+<script>window.SNAPSHOT = "data/snapshot.json";</script>
+<script src="app.js"></script>
+</body>
+</html>

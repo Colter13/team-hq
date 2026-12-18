@@ -1,0 +1,40 @@
+name: Refresh Team HQ data
+
+# Rebuilds data/snapshot.json (ESPN rosters and free agents + FantasyPros rankings)
+# for the hosted Team HQ dashboard at your GitHub Pages site. Uses secrets ESPN_S2 and SWID.
+on:
+  schedule:
+    - cron: "47 */3 * * *" # every 3 hours
+  workflow_dispatch: {}
+  push: # build the first snapshot as soon as this lands on main
+    branches: [main]
+    paths: [scripts/team_snapshot.py, .github/workflows/team-snapshot.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: team-snapshot
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build snapshot
+        env:
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          SWID: ${{ secrets.SWID }}
+          MAIN_LEAGUE_ID: "1731362252"
+        run: python3 scripts/team_snapshot.py
+      - name: Commit if changed
+        run: |
+          git add data
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git config user.name "team-hq-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh Team HQ data"
+          git pull --rebase --autostash
+          git push
