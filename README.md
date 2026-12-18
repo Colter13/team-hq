@@ -5,7 +5,7 @@ leagues, using FantasyPros projections. Served by GitHub Pages from this repo's 
 
 - `index.html`, `app.js`, `style.css`: the page. It reads `data/snapshot.json`.
 - **Refresh Team HQ data** (`.github/workflows/team-snapshot.yml`): rebuilds `data/snapshot.json` every
-  3 hours with `scripts/team_snapshot.py`. Run it from the Actions tab for fresh data.
+  30 minutes with `scripts/team_snapshot.py`. Run it from the Actions tab for fresh data.
 - **Free agent alerts** (`.github/workflows/moves-alert.yml`): hourly; sends a phone push via ntfy when a
   green free-agent move appears (`scripts/notify_moves.py`).
 

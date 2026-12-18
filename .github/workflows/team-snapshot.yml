@@ -4,7 +4,7 @@ name: Refresh Team HQ data
 # for the hosted Team HQ dashboard at your GitHub Pages site. Uses secrets ESPN_S2 and SWID.
 on:
   schedule:
-    - cron: "47 */3 * * *" # every 3 hours
+    - cron: "17,47 * * * *" # every 30 minutes
   workflow_dispatch: {}
   push: # build the first snapshot as soon as this lands on main
     branches: [main]

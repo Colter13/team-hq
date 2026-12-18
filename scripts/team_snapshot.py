@@ -168,6 +168,12 @@ def main():
             data[f"/api/fp/{page}"] = d
     errors = [k for k, v in data.items() if isinstance(v, dict) and v.get("error")]
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    try:  # leave the file alone when nothing changed, so the workflow doesn't commit a new copy every run
+        if json.load(open(OUT)).get("data") == json.loads(json.dumps(data)):
+            print("No changes since the last snapshot.")
+            return
+    except (OSError, ValueError):
+        pass
     with open(OUT, "w") as f:
         json.dump({"generated": int(time.time() * 1000), "data": data}, f, separators=(",", ":"))
     print(f"Wrote snapshot: {len(lgs)} league(s), {len(pages)} FantasyPros pages, {os.path.getsize(OUT) // 1024} KB."
