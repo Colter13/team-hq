@@ -10,8 +10,8 @@ leagues, using FantasyPros projections. Served by GitHub Pages from this repo's 
   green free-agent move appears (`scripts/notify_moves.py`).
 - **Lineup alerts** (`.github/workflows/lineup-alert.yml`): hourly, and every 15 minutes on Sunday mornings;
   sends a phone push when you should change your lineup: a starter is ruled out (OUT, IR, suspended) or on a
-  bye, or a bench swap adds 2+ projected points (`scripts/notify_lineup.py`). Players whose games have
-  started are never moved. Change the threshold with `LINEUP_MIN_GAIN` in the workflow.
+  bye, or a bench player is projected higher than a starter he could replace (`scripts/notify_lineup.py`).
+  Players whose games have started are never moved.
 
 Secrets: `ESPN_S2`, `SWID` (ESPN cookies), `NTFY_TOPIC` (the ntfy topic your phone subscribes to).
 The cookies are never written to the page or the snapshot.

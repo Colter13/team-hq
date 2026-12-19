@@ -1,7 +1,7 @@
 name: Lineup alerts
 
 # Pings your phone (ntfy) when you should change your starting lineup: a starter is ruled out or on
-# a bye, or a bench swap gains LINEUP_MIN_GAIN+ projected points (scripts/notify_lineup.py).
+# a bye, or a bench player is projected higher than a starter (scripts/notify_lineup.py).
 # Needs secrets ESPN_S2, SWID and NTFY_TOPIC (the same ones as Free agent alerts).
 on:
   schedule:
@@ -42,7 +42,7 @@ jobs:
           ESPN_S2: ${{ secrets.ESPN_S2 }}
           SWID: ${{ secrets.SWID }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          LINEUP_MIN_GAIN: "2"
+          LINEUP_MIN_GAIN: "0" # any projected gain
         run: python3 scripts/notify_lineup.py ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.test && '--test' || '' }}
       - uses: actions/cache/save@v4
         if: success() && hashFiles('lineup_notified.json') != ''

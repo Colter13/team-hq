@@ -5,7 +5,8 @@ your best lineup this week (FantasyPros projections, the same optimizer as Team 
 Moves tabs) and sends a notification through ntfy when:
   - a starter is ruled out (OUT, IR or suspended) or on a bye and someone on your bench can fill in,
   - a starter is out or on a bye and nobody on your bench can fill in (so you need a free agent), or
-  - a bench swap would add at least LINEUP_MIN_GAIN projected points.
+  - a bench player is projected higher than a starter he could replace (any gain; set
+    LINEUP_MIN_GAIN to require more points).
 Players whose games have started are never moved. Each suggestion is sent once while it lasts; if
 it changes (new injury, new projections) the new one is sent.
 
@@ -13,7 +14,7 @@ Environment:
   ESPN_S2, SWID     cookies from a signed-in espn.com session
   NTFY_TOPIC        the ntfy topic your phone subscribes to
   LEAGUE_IDS        optional, comma-separated; otherwise every league on the account
-  LINEUP_MIN_GAIN   optional, projected points a swap must add to be worth a ping (default 2)
+  LINEUP_MIN_GAIN   optional, points a swap must add beyond 0 to be worth a ping (default 0)
   LINEUP_STATE_FILE optional, where sent suggestions are remembered (default lineup_notified.json)
 
 Run:  python3 scripts/notify_lineup.py            check now and send alerts
@@ -27,7 +28,7 @@ import time
 
 import notify_moves as nm
 
-MIN_GAIN = float(os.environ.get("LINEUP_MIN_GAIN") or 2)
+MIN_GAIN = float(os.environ.get("LINEUP_MIN_GAIN") or 0)
 STATE_FILE = os.environ.get("LINEUP_STATE_FILE", "lineup_notified.json")
 OUT_STATUS = {"OUT", "INJURY_RESERVE", "SUSPENSION"}  # won't play: projected 0
 INJ_SHORT = {"QUESTIONABLE": "Q", "DOUBTFUL": "D", "OUT": "O", "INJURY_RESERVE": "IR", "SUSPENSION": "SSPD", "DAY_TO_DAY": "DTD"}
@@ -69,7 +70,7 @@ def check_lineup(roster, slot_counts):
     urgent = any(dead(p) for p in outs)
     if not holes and not (ins or outs):
         return None
-    if not urgent and gain < MIN_GAIN:
+    if not urgent and gain <= MIN_GAIN + 0.05:  # ignore ties and rounding noise
         if not holes:
             return None
         ins, outs = [], []  # only the hole is worth a ping
@@ -156,8 +157,8 @@ def main():
     if "--test" in sys.argv and not dry:
         nm.send("Lineup alerts are working",
                 f"Checked {', '.join(checked) or 'no leagues'}. {len(current)} lineup change(s) suggested right now. "
-                "You'll get a notification when a starter is ruled out or a swap gains "
-                f"{MIN_GAIN:g}+ projected points.", tags="football")
+                "You'll get a notification when a starter is ruled out or a bench player "
+                "is projected higher than a starter.", tags="football")
     if not dry:
         json.dump(current, open(STATE_FILE, "w"))
     if failed:
