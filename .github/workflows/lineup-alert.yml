@@ -1,0 +1,51 @@
+name: Lineup alerts
+
+# Pings your phone (ntfy) when you should change your starting lineup: a starter is ruled out or on
+# a bye, or a bench swap gains LINEUP_MIN_GAIN+ projected points (scripts/notify_lineup.py).
+# Needs secrets ESPN_S2, SWID and NTFY_TOPIC (the same ones as Free agent alerts).
+on:
+  schedule:
+    - cron: "38 * * * *" # every hour
+    - cron: "*/15 15-17 * * 0" # every 15 minutes on Sunday mornings, when inactives come out before the early games
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Also send a test notification to your phone"
+        type: boolean
+        default: true
+      dry_run:
+        description: "Only log what would be sent"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lineup-alert
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Remember which suggestions were already sent between runs.
+      - uses: actions/cache/restore@v4
+        with:
+          path: lineup_notified.json
+          key: lineup-alert-${{ github.run_id }}
+          restore-keys: lineup-alert-
+      - name: Check lineups
+        env:
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          SWID: ${{ secrets.SWID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          LINEUP_MIN_GAIN: "2"
+        run: python3 scripts/notify_lineup.py ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.test && '--test' || '' }}
+      - uses: actions/cache/save@v4
+        if: success() && hashFiles('lineup_notified.json') != ''
+        with:
+          path: lineup_notified.json
+          key: lineup-alert-${{ github.run_id }}
