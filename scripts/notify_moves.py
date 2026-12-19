@@ -150,6 +150,7 @@ def build_player(p, slot, pro, sp, fp_week, fp_ros, now_ms):
     fr_proj = float(fr["r2p_pts"]) if fr and fr.get("r2p_pts") is not None else None
     return {
         "id": p["id"], "name": p["fullName"], "pos": pos, "team": team, "slot": slot,
+        "injury": p.get("injuryStatus") if p.get("injuryStatus") not in (None, "ACTIVE", "NORMAL") else None,
         "game": game, "locked": bool(game and game["date"] <= now_ms),
         "week": 0.0 if not game else (fw_proj if fw_proj is not None else (espn_week or 0.0)),
         "ros": fr_proj if fr_proj is not None else (espn_ros or 0.0),
@@ -177,22 +178,31 @@ def optimize(players, slot_counts):
     return {p["id"] for p in lineup}, sum(p["week"] for p in lineup)
 
 
-def green_moves(league_id, fp_week, fp_ros, pro_cache):
-    base = espn(league_id, "view=mSettings&view=mStatus&view=mTeam")
-    sp = base["scoringPeriodId"]
-    slot_counts = base["settings"]["rosterSettings"]["lineupSlotCounts"]
-    me = next((t for t in base["teams"] if t.get("primaryOwner") == CONFIG["swid"] or CONFIG["swid"] in (t.get("owners") or [])), None)
-    if not me:
-        return base["settings"]["name"], []
-
-    if sp not in pro_cache:
+def pro_teams(sp, cache):
+    """NFL teams by id: abbreviation and this scoring period's game (None on a bye)."""
+    if sp not in cache:
         game = get_json(f"{ESPN}/seasons/{SEASON}?view=proTeamSchedules_wl", {"Cookie": COOKIE})
         pro = {}
         for t in game["settings"]["proTeams"]:
             g = (t.get("proGamesByScoringPeriod") or {}).get(str(sp), [None])[0]
             pro[t["id"]] = {"abbr": t["abbrev"].upper(), "game": {"date": g["date"]} if g else None}
-        pro_cache[sp] = pro
-    pro = pro_cache[sp]
+        cache[sp] = pro
+    return cache[sp]
+
+
+def find_my_team(base):
+    return next((t for t in base["teams"] if t.get("primaryOwner") == CONFIG["swid"] or CONFIG["swid"] in (t.get("owners") or [])), None)
+
+
+def green_moves(league_id, fp_week, fp_ros, pro_cache):
+    base = espn(league_id, "view=mSettings&view=mStatus&view=mTeam")
+    sp = base["scoringPeriodId"]
+    slot_counts = base["settings"]["rosterSettings"]["lineupSlotCounts"]
+    me = find_my_team(base)
+    if not me:
+        return base["settings"]["name"], []
+
+    pro = pro_teams(sp, pro_cache)
     now_ms = time.time() * 1000
 
     lg = espn(league_id, f"view=mRoster&scoringPeriodId={sp}")
@@ -249,12 +259,12 @@ def green_moves(league_id, fp_week, fp_ros, pro_cache):
 
 
 # ---------- notify ----------
-def send(title, body):
+def send(title, body, tags="football", priority="default"):
     topic = CONFIG.get("ntfy_topic")
     if not topic:
         sys.exit("Set NTFY_TOPIC (the ntfy topic your phone subscribes to).")
     req = urllib.request.Request(f"https://ntfy.sh/{urllib.parse.quote(topic)}", data=body.encode(), method="POST",
-                                 headers={"Title": title.encode("utf-8").decode("latin-1", "ignore"), "Tags": "football"})
+                                 headers={"Title": title.encode("utf-8").decode("latin-1", "ignore"), "Tags": tags, "Priority": priority})
     urllib.request.urlopen(req, timeout=20).read()
 
 
