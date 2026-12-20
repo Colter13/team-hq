@@ -72,10 +72,8 @@ function fpFind(map, pl) {
   if (pl.pos === "D/ST") return map.get(`dst|${team}`);
   return map.get(`${norm(pl.name)}|${team}`) || map.get(norm(pl.name));
 }
-const espnProj = (p, season, sp) => (p.stats || []).find((s) => s.seasonId === season && s.scoringPeriodId === sp && s.statSourceId === 1 && s.statSplitTypeId === 1)?.appliedTotal ?? null;
 // Points the player has actually scored this week (ESPN's live/final stats for the scoring period).
 const espnActual = (p, season, sp) => (p.stats || []).find((s) => s.seasonId === season && s.scoringPeriodId === sp && s.statSourceId === 0 && s.statSplitTypeId === 1)?.appliedTotal ?? null;
-const espnRos = (p, season) => (p.stats || []).find((s) => s.seasonId === season && s.scoringPeriodId === 0 && s.statSourceId === 1 && s.statSplitTypeId === 0)?.appliedTotal ?? null;
 
 // ---------- loading ----------
 async function load() {
@@ -166,14 +164,15 @@ async function load() {
     };
     // This week
     {
-      const gi = gameInfo(sp), f = fromFp(idx.week), e = espnProj(p, season, sp), a = espnActual(p, season, sp);
-      pl.week = { ...gi, ...f, proj: !gi.game ? 0 : f.fpProj ?? e ?? 0, fromEspn: !!gi.game && f.fpProj == null,
+      // FantasyPros projections only: a player FantasyPros doesn't project counts as 0.
+      const gi = gameInfo(sp), f = fromFp(idx.week), a = espnActual(p, season, sp);
+      pl.week = { ...gi, ...f, proj: !gi.game ? 0 : f.fpProj ?? 0, noProj: !!gi.game && f.fpProj == null,
         actual: gi.locked ? a ?? 0 : a }; // actual points scored; null until his game starts
     }
     // Rest of season
     {
-      const f = fromFp(idx.ros), e = espnRos(p, season);
-      pl.ros = { game: null, opp: null, locked: false, ...f, proj: f.fpProj ?? e ?? 0, fromEspn: f.fpProj == null && e != null };
+      const f = fromFp(idx.ros);
+      pl.ros = { game: null, opp: null, locked: false, ...f, proj: f.fpProj ?? 0, noProj: f.fpProj == null };
     }
     return pl;
   }
@@ -223,7 +222,7 @@ function playerCell(p, showPos) {
 }
 const projCell = (p) => {
   const v = L(p);
-  return `<td class="big">${v.fromEspn ? `<span class="dim" title="No FantasyPros projection; ESPN's shown">${f1(v.proj)}*</span>` : f1(v.proj)}</td>`;
+  return `<td class="big">${v.noProj ? `<span class="dim" title="No FantasyPros projection; counted as 0">–</span>` : f1(v.proj)}</td>`;
 };
 // This week's actual points, next to the projection (week view only).
 const actualCell = (p) => (state.lens === "ros" ? "" : `<td class="big">${p.week.actual == null ? `<span class="dim">–</span>` : `${p.week.live ? LIVE : ""}${f1(p.week.actual)}`}</td>`);
@@ -250,10 +249,10 @@ function render() {
   renderMoves();
   renderRankings();
   const fpNote = D.fpErrors.length
-    ? `FantasyPros couldn't be reached for ${D.fpErrors.map((e) => e.page).join(", ")}; ESPN projections are used there.`
+    ? `FantasyPros couldn't be reached for ${D.fpErrors.map((e) => e.page).join(", ")}; players there count as 0 until it's back.`
     : `FantasyPros rankings${D.fpUpdated ? ` updated ${kickoff(D.fpUpdated * 1000)}` : ""}.`;
   if (D.fpErrors.length) { $("error").textContent = fpNote; $("error").hidden = false; }
-  $("foot").textContent = `${fpNote} * = ESPN projection. ${SNAP ? "Data from" : "Loaded"} ${SNAP ? kickoff(D.loadedAt) : D.loadedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
+  $("foot").textContent = `${fpNote} – = no FantasyPros projection (counted as 0). ${SNAP ? "Data from" : "Loaded"} ${SNAP ? kickoff(D.loadedAt) : D.loadedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
   showView();
 }
 
@@ -395,7 +394,7 @@ function renderMoves() {
       ${m.reasons.map((r) => `<div class="d">${esc(r)}</div>`).join("")}</div></div>`).join("")
     : `<p class="dim">No moves right now. Every free agent projects below your players at his position for the rest of the season, and none would crack your lineup this week.</p>`;
   $("view-moves").innerHTML = `<h2>Recommended moves <small>free agents you can add now</small></h2>${body}
-    <div class="legend">A move shows up when a free agent projects more rest-of-season points than one of your players at his position, or would make your best lineup this week. If another free agent at the same position projects more both this week and rest of season, only the better one is shown. Yellow means the two projections disagree: the free agent is ahead on one (this week or rest of season) and your player is ahead on the other. Projections are FantasyPros' where available.</div>`;
+    <div class="legend">A move shows up when a free agent projects more rest-of-season points than one of your players at his position, or would make your best lineup this week. If another free agent at the same position projects more both this week and rest of season, only the better one is shown. Yellow means the two projections disagree: the free agent is ahead on one (this week or rest of season) and your player is ahead on the other. Projections are FantasyPros' only; a player they don't project counts as 0.</div>`;
 }
 
 // ---------- team rankings ----------

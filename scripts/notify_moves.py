@@ -142,9 +142,6 @@ def build_player(p, slot, pro, sp, fp_week, fp_ros, now_ms):
     pos = POS.get(p["defaultPositionId"], "?")
     team = pro.get(p["proTeamId"], {}).get("abbr", "FA")
     game = pro.get(p["proTeamId"], {}).get("game")
-    stats = [s for s in p.get("stats") or [] if s.get("seasonId") == SEASON]
-    espn_week = next((s["appliedTotal"] for s in stats if s["scoringPeriodId"] == sp and s["statSourceId"] == 1 and s["statSplitTypeId"] == 1), None)
-    espn_ros = next((s["appliedTotal"] for s in stats if s["scoringPeriodId"] == 0 and s["statSourceId"] == 1 and s["statSplitTypeId"] == 0), None)
     fw = fp_find(fp_week, p["fullName"], pos, team)
     fr = fp_find(fp_ros, p["fullName"], pos, team)
     fw_proj = float(fw.get("r2p_pts") or fw.get("fantasy_pts") or 0) if fw and (fw.get("r2p_pts") or fw.get("fantasy_pts")) is not None else None
@@ -153,8 +150,9 @@ def build_player(p, slot, pro, sp, fp_week, fp_ros, now_ms):
         "id": p["id"], "name": p["fullName"], "pos": pos, "team": team, "slot": slot,
         "injury": p.get("injuryStatus") if p.get("injuryStatus") not in (None, "ACTIVE", "NORMAL") else None,
         "game": game, "locked": bool(game and game["date"] <= now_ms),
-        "week": 0.0 if not game else (fw_proj if fw_proj is not None else (espn_week or 0.0)),
-        "ros": fr_proj if fr_proj is not None else (espn_ros or 0.0),
+        # FantasyPros projections only (never ESPN's): a player FantasyPros doesn't project counts as 0.
+        "week": 0.0 if not game else (fw_proj if fw_proj is not None else 0.0),
+        "ros": fr_proj if fr_proj is not None else 0.0,
         "ros_fp": fr_proj is not None, "ros_rank": fr.get("pos_rank") if fr else None,
     }
 
