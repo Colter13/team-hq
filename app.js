@@ -218,7 +218,7 @@ const L = (p) => p[state.lens];
 function playerCell(p, showPos) {
   const v = L(p);
   const inj = p.injury ? `<span class="inj ${["QUESTIONABLE", "DAY_TO_DAY"].includes(p.injury) ? "q" : ""}">${INJ_SHORT[p.injury] || esc(p.injury)}</span>` : "";
-  const when = state.lens === "ros" ? "" : !v.game ? " · BYE" : ` · ${esc(v.opp)} · ${v.live ? "in progress" : v.locked ? "final" : kickoff(v.game.date)}`;
+  const when = state.lens === "ros" ? "" : !v.game ? " · BYE" : ` · ${esc(v.opp)}${v.locked ? "" : ` · ${kickoff(v.game.date)}`}`;
   return `<td class="l pl"><span class="pname">${esc(p.name)}</span>${inj}<span class="pmeta">${showPos ? `${esc(p.pos)} · ` : ""}${esc(p.team)}${when}</span></td>`;
 }
 const projCell = (p) => {
