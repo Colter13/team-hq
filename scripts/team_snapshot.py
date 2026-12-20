@@ -64,9 +64,14 @@ STAT_KEYS = ("seasonId", "scoringPeriodId", "statSourceId", "statSplitTypeId", "
 
 
 def slim_player(p, sp):
-    """Only the player fields the dashboard reads, and only the two projections it uses."""
-    stats = [{k: s.get(k) for k in STAT_KEYS} for s in p.get("stats") or []
-             if s.get("statSourceId") == 1 and s.get("seasonId") == SEASON and s.get("scoringPeriodId") in (0, sp)]
+    """Only the player fields the dashboard reads: the two projections it uses and this week's actual points."""
+    def keep(s):
+        if s.get("seasonId") != SEASON:
+            return False
+        if s.get("statSourceId") == 1:
+            return s.get("scoringPeriodId") in (0, sp)
+        return s.get("statSourceId") == 0 and s.get("scoringPeriodId") == sp and s.get("statSplitTypeId") == 1
+    stats = [{k: s.get(k) for k in STAT_KEYS} for s in p.get("stats") or [] if keep(s)]
     return {"id": p.get("id"), "fullName": p.get("fullName"), "defaultPositionId": p.get("defaultPositionId"),
             "proTeamId": p.get("proTeamId"), "injuryStatus": p.get("injuryStatus"), "stats": stats}
 
@@ -154,7 +159,7 @@ def main():
             "filterSlotIds": {"value": [0, 2, 4, 6, 16, 17]},
             "sortPercOwned": {"sortPriority": 1, "sortAsc": False},
             "limit": 300,
-            "filterStatsForTopScoringPeriodIds": {"value": 1, "additionalValue": [f"11{SEASON}{sp}", f"10{SEASON}"]},
+            "filterStatsForTopScoringPeriodIds": {"value": 1, "additionalValue": [f"11{SEASON}{sp}", f"10{SEASON}", f"01{SEASON}{sp}"]},
         }}
         q = f"view=kona_player_info&scoringPeriodId={sp}"
         data[f"/api/espn/league/{lid}?{q}"] = slim_fa(espn(f"/segments/0/leagues/{lid}", q, fa_filter), sp)

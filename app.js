@@ -73,6 +73,8 @@ function fpFind(map, pl) {
   return map.get(`${norm(pl.name)}|${team}`) || map.get(norm(pl.name));
 }
 const espnProj = (p, season, sp) => (p.stats || []).find((s) => s.seasonId === season && s.scoringPeriodId === sp && s.statSourceId === 1 && s.statSplitTypeId === 1)?.appliedTotal ?? null;
+// Points the player has actually scored this week (ESPN's live/final stats for the scoring period).
+const espnActual = (p, season, sp) => (p.stats || []).find((s) => s.seasonId === season && s.scoringPeriodId === sp && s.statSourceId === 0 && s.statSplitTypeId === 1)?.appliedTotal ?? null;
 const espnRos = (p, season) => (p.stats || []).find((s) => s.seasonId === season && s.scoringPeriodId === 0 && s.statSourceId === 1 && s.statSplitTypeId === 0)?.appliedTotal ?? null;
 
 // ---------- loading ----------
@@ -100,7 +102,7 @@ async function load() {
     || base.teams.find((t) => t.primaryOwner === cfg.swid || (t.owners || []).includes(cfg.swid));
   if (!myTeam) throw new Error("Couldn't find your team in this league. Check that swid in config.json is yours.");
 
-  const projStats = { value: 1, additionalValue: [`11${season}${sp}`, `10${season}`] };
+  const projStats = { value: 1, additionalValue: [`11${season}${sp}`, `10${season}`, `01${season}${sp}`] };
   const faFilter = { players: {
     filterStatus: { value: ["FREEAGENT"] }, // available to pick up right now (not on waivers)
     filterSlotIds: { value: [0, 2, 4, 6, 16, 17] },
@@ -159,8 +161,9 @@ async function load() {
     };
     // This week
     {
-      const gi = gameInfo(sp), f = fromFp(idx.week), e = espnProj(p, season, sp);
-      pl.week = { ...gi, ...f, proj: !gi.game ? 0 : f.fpProj ?? e ?? 0, fromEspn: !!gi.game && f.fpProj == null };
+      const gi = gameInfo(sp), f = fromFp(idx.week), e = espnProj(p, season, sp), a = espnActual(p, season, sp);
+      pl.week = { ...gi, ...f, proj: !gi.game ? 0 : f.fpProj ?? e ?? 0, fromEspn: !!gi.game && f.fpProj == null,
+        actual: gi.locked ? a ?? 0 : a }; // actual points scored; null until his game starts
     }
     // Rest of season
     {
@@ -217,6 +220,9 @@ const projCell = (p) => {
   const v = L(p);
   return `<td class="big">${v.fromEspn ? `<span class="dim" title="No FantasyPros projection; ESPN's shown">${f1(v.proj)}*</span>` : f1(v.proj)}</td>`;
 };
+// This week's actual points, next to the projection (week view only).
+const actualCell = (p) => (state.lens === "ros" ? "" : `<td class="big">${p.week.actual == null ? `<span class="dim">–</span>` : f1(p.week.actual)}</td>`);
+const actualHead = () => (state.lens === "ros" ? "" : `<th title="Points actually scored this week (ESPN), once his game has started">Scored</th>`);
 const rankCell = (p) => `<td>${L(p).posRank ? esc(L(p).posRank) : `<span class="dim">–</span>`}</td>`;
 const flexCell = (p) => `<td>${FLEX.has(p.pos) ? (L(p).flexRank ? `FLEX${L(p).flexRank}` : `<span class="dim">–</span>`) : ""}</td>`;
 const projHead = () => (state.lens === "ros" ? `<th title="FantasyPros projected points for the rest of the season">ROS pts</th>` : `<th>Wk ${D.sp} proj</th>`);
@@ -264,14 +270,15 @@ function renderLineup() {
   let last = null;
   const body = rows.map((p) => {
     const group = p.slotId === 21 ? "IR" : p.slotId === 20 ? "Bench" : "Starters";
-    const sep = last && group !== last ? `<tr><td colspan="6" class="l"><h3>${group}</h3></td></tr>` : "";
+    const sep = last && group !== last ? `<tr><td colspan="${state.lens === "ros" ? 6 : 7}" class="l"><h3>${group}</h3></td></tr>` : "";
     last = group;
-    return `${sep}<tr class="${rowClass(p)}"><td class="l slot">${p.slotId === 20 || p.slotId === 21 ? esc(p.pos) : SLOT[p.slotId] || ""}</td>${playerCell(p)}<td class="lockcol">${drops.has(p.id) ? `<span class="downarrow" title="Your weakest ${esc(p.pos)} rest of season">✂️</span>` : ""}</td>${projCell(p)}${rankCell(p)}${flexCell(p)}</tr>`;
+    return `${sep}<tr class="${rowClass(p)}"><td class="l slot">${p.slotId === 20 || p.slotId === 21 ? esc(p.pos) : SLOT[p.slotId] || ""}</td>${playerCell(p)}<td class="lockcol">${drops.has(p.id) ? `<span class="downarrow" title="Your weakest ${esc(p.pos)} rest of season">✂️</span>` : ""}</td>${actualCell(p)}${projCell(p)}${rankCell(p)}${flexCell(p)}</tr>`;
   }).join("");
   const counts = ["QB", "RB", "WR", "TE", "K", "D/ST"].map((pos) => [pos, D.mine.filter((p) => p.pos === pos).length]);
   const countChips = `<div class="poscount">${counts.map(([pos, n]) => `<span class="${n ? "" : "zero"}"><b>${n}</b>${pos}</span>`).join("")}</div>`;
   $("view-lineup").innerHTML = `${lensInfo()}${countChips}<div class="table-wrap"><table>
-    <tr><th class="l">Slot</th><th class="l">Player</th><th class="lockcol"></th>${projHead()}<th>Pos rank</th><th>Flex rank</th></tr>${body}</table></div>${startLegend}
+    <tr><th class="l">Slot</th><th class="l">Player</th><th class="lockcol"></th>${actualHead()}${projHead()}<th>Pos rank</th><th>Flex rank</th></tr>${body}</table></div>${startLegend}
+    ${state.lens === "ros" ? "" : `<div class="legend"><b>${f1(starterPts(D.mine))}</b> points scored by your starters so far this week. "Scored" is what each player has actually scored (ESPN); "Wk ${D.sp} proj" is his projection.</div>`}
     <div class="legend"><span class="downarrow">✂️</span> = your weakest player at the position by FantasyPros rest-of-season rank, among those outside your top one (top 3 at RB and WR).</div>`;
 }
 
@@ -284,9 +291,9 @@ function renderWaivers() {
   const avail = D.freeAgents.filter((p) => match(p) && (state.lens === "ros" || L(p).game)).sort(order).slice(0, MAX_AVAILABLE);
   const rows = [...mine, ...avail].sort(order);
   const showFlex = isFlex || FLEX.has(tab);
-  const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
+  const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex)}${actualCell(p)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
   $("view-waivers").innerHTML = `${lensInfo()}<div class="chips">${WAIVER_TABS.map((p) => `<button data-pos="${p}" class="${p === tab ? "on" : ""}">${p}</button>`).join("")}</div>
-    <div class="table-wrap"><table><tr><th class="l">Player</th>${projHead()}<th>Pos rank</th>${showFlex ? "<th>Flex rank</th>" : ""}</tr>${body}</table></div>
+    <div class="table-wrap"><table><tr><th class="l">Player</th>${actualHead()}${projHead()}<th>Pos rank</th>${showFlex ? "<th>Flex rank</th>" : ""}</tr>${body}</table></div>
     ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} free agents you can add right now, by projected points. Players on waivers aren't shown.</div>`;
 }
 
@@ -294,6 +301,8 @@ function renderWaivers() {
 const SLOT_POS = { 0: ["QB"], 2: ["RB"], 3: ["RB", "WR"], 4: ["WR"], 5: ["WR", "TE"], 6: ["TE"], 7: ["QB", "RB", "WR", "TE"], 16: ["D/ST"], 17: ["K"], 23: ["RB", "WR", "TE"] };
 const LINEUP_SLOTS = [0, 2, 4, 6, 16, 17, 3, 5, 23, 7]; // flexible slots last
 const isStarter = (p) => p.slotId !== 20 && p.slotId !== 21;
+// Actual points scored this week by the players in a team's starting slots on ESPN.
+const starterPts = (players) => players.filter((p) => p.slotId != null && isStarter(p)).reduce((a, p) => a + (p.week.actual || 0), 0);
 
 // Best lineup for this week by projection. Starters whose games have started stay put;
 // players whose games have started can't be moved in.
@@ -403,7 +412,7 @@ function renderRankings() {
     rankCache = { D, rows: D.teams.map((t, i) => {
       const best = optimize(t.players, "ros");
       const ros = simRos(t.players, 12345 + i);
-      return { t, week: optimize(t.players, "week").total, ros, base: best.total, depth: ros - best.total };
+      return { t, week: optimize(t.players, "week").total, ros, base: best.total, depth: ros - best.total, actual: starterPts(t.players) };
     }) };
   }
   const rows = rankCache.rows.map((r) => ({ ...r }));
@@ -414,10 +423,10 @@ function renderRankings() {
   const rec = (r) => (r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "");
   const body = rows.map((r, i) => `<tr class="${r.t.mine ? "mine" : ""}"><td class="l slot">${i + 1}</td>
     <td class="l pl"><span class="pname">${esc(r.t.name)}</span><span class="pmeta">${esc(r.t.owner || "No owner")}${r.t.rec ? ` · ${rec(r.t.rec)}` : ""}</span></td>
-    <td class="big">${f1(r[key])}</td><td class="dim">${f1(r[other])} <span class="sm-hide">(#${otherRank.get(r.t.id)})</span></td></tr>`).join("");
+    <td class="big">${f1(r[key])}</td><td class="dim">${f1(r[other])} <span class="sm-hide">(#${otherRank.get(r.t.id)})</span></td><td>${f1(r.actual)}</td></tr>`).join("");
   const label = (k) => (k === "ros" ? "ROS pts" : `Wk ${D.sp} proj`);
-  $("view-rank").innerHTML = `<div class="table-wrap"><table><tr><th class="l">#</th><th class="l">Team</th><th>${label(key)}</th><th>${label(other)}</th></tr>${body}</table></div>
-    <div class="legend">Each team's best possible lineup from its current roster, using FantasyPros projections: this week's points, and total rest-of-season points (plus a depth bonus: the points bench players are expected to add in weeks they'd outscore a starter, from simulating each remaining week). Ranked by ${key === "ros" ? "rest of season" : "this week"}; switch at the top.</div>`;
+  $("view-rank").innerHTML = `<div class="table-wrap"><table><tr><th class="l">#</th><th class="l">Team</th><th>${label(key)}</th><th>${label(other)}</th><th title="Points actually scored this week by each team's starters on ESPN">Scored</th></tr>${body}</table></div>
+    <div class="legend">Each team's best possible lineup from its current roster, using FantasyPros projections: this week's points, and total rest-of-season points (plus a depth bonus: the points bench players are expected to add in weeks they'd outscore a starter, from simulating each remaining week). Ranked by ${key === "ros" ? "rest of season" : "this week"}; switch at the top. "Scored" is what each team's starters have actually scored this week (ESPN).</div>`;
 }
 
 // ---------- events ----------
