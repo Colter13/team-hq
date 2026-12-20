@@ -256,8 +256,15 @@ def green_moves(league_id, fp_week, fp_ros, pro_cache):
         for m in moves.values():
             if m.get("caution"):
                 print(f"[yellow] {base['settings']['name']}: add {m['fa']['name']}, drop {m['drop']['name'] if m['drop'] else '-'} | " + "; ".join(m["lines"]))
+    # Drop a move when another free agent at the same position projects at least as much both this week
+    # and rest of season (and more on one), as on the Moves tab.
+    def beats(a, b):
+        a, b = a["fa"], b["fa"]
+        return (a["pos"] == b["pos"] and a["week"] >= b["week"] and a["ros"] >= b["ros"]
+                and (a["week"] > b["week"] or a["ros"] > b["ros"]))
+    kept = [m for m in moves.values() if not any(beats(o, m) for o in moves.values())]
     # Send green moves, plus yellow ones where the free agent would start for you this week.
-    return base["settings"]["name"], [m for m in moves.values() if not m.get("caution") or m["starts"]]
+    return base["settings"]["name"], [m for m in kept if not m.get("caution") or m["starts"]]
 
 
 # ---------- notify ----------
