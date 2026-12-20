@@ -379,7 +379,13 @@ function computeMoves() {
       m.reasons.push(`This week: ${f1(m.fa.week.proj)} projected vs ${m.drop.name}'s ${f1(m.drop.week.proj)}.`);
     }
   }
-  return [...moves.values()].sort((a, b) => !!a.caution - !!b.caution || b.reasons.length - a.reasons.length || b.sortKey - a.sortKey);
+  // Hide a move when another free agent at the same position projects at least as much both this
+  // week and rest of season (and more on one): only the better move is shown.
+  const all = [...moves.values()];
+  const beats = (a, b) => a.fa.pos === b.fa.pos && a.fa.week.proj >= b.fa.week.proj && a.fa.ros.proj >= b.fa.ros.proj &&
+    (a.fa.week.proj > b.fa.week.proj || a.fa.ros.proj > b.fa.ros.proj);
+  return all.filter((m) => !all.some((o) => beats(o, m)))
+    .sort((a, b) => !!a.caution - !!b.caution || b.reasons.length - a.reasons.length || b.sortKey - a.sortKey);
 }
 
 function renderMoves() {
@@ -389,7 +395,7 @@ function renderMoves() {
       ${m.reasons.map((r) => `<div class="d">${esc(r)}</div>`).join("")}</div></div>`).join("")
     : `<p class="dim">No moves right now. Every free agent projects below your players at his position for the rest of the season, and none would crack your lineup this week.</p>`;
   $("view-moves").innerHTML = `<h2>Recommended moves <small>free agents you can add now</small></h2>${body}
-    <div class="legend">A move shows up when a free agent projects more rest-of-season points than one of your players at his position, or would make your best lineup this week. Yellow means the two projections disagree: the free agent is ahead on one (this week or rest of season) and your player is ahead on the other. Projections are FantasyPros' where available.</div>`;
+    <div class="legend">A move shows up when a free agent projects more rest-of-season points than one of your players at his position, or would make your best lineup this week. If another free agent at the same position projects more both this week and rest of season, only the better one is shown. Yellow means the two projections disagree: the free agent is ahead on one (this week or rest of season) and your player is ahead on the other. Projections are FantasyPros' where available.</div>`;
 }
 
 // ---------- team rankings ----------
