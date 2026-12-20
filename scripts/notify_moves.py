@@ -298,7 +298,6 @@ def main():
             title = f"{name}: add {m['fa']['name']}" + (f", drop {m['drop']['name']}" if m["drop"] else "")
             body = "\n".join(m["lines"])
             if m.get("caution"):
-                title = "Yellow: " + title
                 body += f"\nCaution: {m['drop']['name']} projects more for the rest of the season." if m["drop"] else ""
             if dry:
                 print("[dry run] " + title + "\n  " + body.replace("\n", "\n  "))
