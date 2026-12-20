@@ -1,6 +1,7 @@
 name: Free agent alerts
 
-# Hourly: checks your ESPN leagues for green free-agent moves (the Team HQ Moves tab rules)
+# Hourly: checks your ESPN leagues for green free-agent moves (the Team HQ Moves tab rules),
+# plus yellow ones whose free agent would start for you this week,
 # and sends new ones to your phone with ntfy. Needs secrets ESPN_S2, SWID and NTFY_TOPIC.
 on:
   schedule:
@@ -35,7 +36,7 @@ jobs:
           path: notified.json
           key: moves-alert-${{ github.run_id }}
           restore-keys: moves-alert-
-      - name: Check for green moves
+      - name: Check for free-agent moves
         env:
           ESPN_S2: ${{ secrets.ESPN_S2 }}
           SWID: ${{ secrets.SWID }}

@@ -1,9 +1,10 @@
-"""Phone alerts for green free-agent moves.
+"""Phone alerts for free-agent moves: every green move, plus yellow moves where the free agent would start.
 
 Checks every ESPN football league on the account behind SWID, finds the green moves from the
-Team HQ dashboard's Moves tab (FantasyPros projections, ESPN rosters and free agents), and sends
-each new one to a phone through ntfy (https://ntfy.sh). A move is sent once while it lasts; if it
-goes away and comes back later, it's sent again.
+Team HQ dashboard's Moves tab (FantasyPros projections, ESPN rosters and free agents) and the
+yellow ones whose free agent would make your best lineup this week, and sends each new one to a
+phone through ntfy (https://ntfy.sh). A move is sent once while it lasts; if it goes away and comes
+back later, it's sent again.
 
 Environment:
   ESPN_S2, SWID   cookies from a signed-in espn.com session (same secrets as refresh.mjs)
@@ -255,7 +256,8 @@ def green_moves(league_id, fp_week, fp_ros, pro_cache):
         for m in moves.values():
             if m.get("caution"):
                 print(f"[yellow] {base['settings']['name']}: add {m['fa']['name']}, drop {m['drop']['name'] if m['drop'] else '-'} | " + "; ".join(m["lines"]))
-    return base["settings"]["name"], [m for m in moves.values() if not m.get("caution")]
+    # Send green moves, plus yellow ones where the free agent would start for you this week.
+    return base["settings"]["name"], [m for m in moves.values() if not m.get("caution") or m["starts"]]
 
 
 # ---------- notify ----------
@@ -295,14 +297,16 @@ def main():
                 continue
             title = f"{name}: add {m['fa']['name']}" + (f", drop {m['drop']['name']}" if m["drop"] else "")
             body = "\n".join(m["lines"])
+            if m.get("caution"):
+                body += f"\nCaution: {m['drop']['name']} projects more for the rest of the season." if m["drop"] else ""
             if dry:
                 print("[dry run] " + title + "\n  " + body.replace("\n", "\n  "))
             else:
                 send(title, body)  # details stay out of the log, which is public on a public repo
-    print(f"Checked {len(checked)} league(s); {len(current)} green move(s) right now.")
+    print(f"Checked {len(checked)} league(s); {len(current)} move(s) to send right now.")
     if "--test" in sys.argv and not dry:
         send("Free agent alerts are working",
-             f"Checked {', '.join(checked) or 'no leagues'}. {len(current)} green move(s) right now. "
+             f"Checked {', '.join(checked) or 'no leagues'}. {len(current)} move(s) right now (green, or yellow that would start). "
              "You'll get a notification like this for each new one.")
     if not dry:
         # Remember what's currently showing, so each move is sent once while it lasts.
