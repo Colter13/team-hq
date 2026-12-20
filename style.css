@@ -118,3 +118,5 @@ th.lockcol, td.lockcol { text-align: center; width: 32px; font-size: 13px; }
 .poscount span { display: inline-flex; align-items: baseline; gap: 5px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); color: var(--muted); font-weight: 600; border-radius: 8px; padding: 4px 10px; font-size: 12px; letter-spacing: .03em; }
 .poscount span b { color: var(--accent); font-size: 16px; font-variant-numeric: tabular-nums; }
 .poscount span.zero { opacity: 0.45; }
+.live { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; margin-right: 6px; vertical-align: 1px; background: color-mix(in srgb, var(--loss) 15%, transparent); color: var(--loss); white-space: nowrap; }
+.livetxt { color: var(--loss); font-weight: 600; }

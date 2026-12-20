@@ -113,9 +113,10 @@ async function load() {
   const weekPages = ["qb", `${pre}rb`, `${pre}wr`, `${pre}te`, "k", "dst"];
   const rosPages = ["ros-qb", `ros-${pre}rb`, `ros-${pre}wr`, `ros-${pre}te`, "ros-k", "ros-dst"];
 
-  const [lg, game, fa, fpWeek, fpWeekFlex, fpRos, fpRosFlex] = await Promise.all([
+  const [lg, game, board, fa, fpWeek, fpWeekFlex, fpRos, fpRosFlex] = await Promise.all([
     espn(`view=mRoster&scoringPeriodId=${sp}`),
     getJSON("/api/espn/game?view=proTeamSchedules_wl"),
+    getJSON(`/api/nfl/scoreboard?week=${sp}`).catch(() => null), // game states (live / final); optional
     espn(`view=kona_player_info&scoringPeriodId=${sp}`, faFilter),
     Promise.all(weekPages.map((p) => fpGet(p))),
     fpGet(`${pre}flex`),
@@ -133,7 +134,7 @@ async function load() {
       const g = t.proGamesByScoringPeriod?.[w]?.[0];
       games[w] = g ? { date: g.date, home: g.homeProTeamId === t.id, oppId: g.homeProTeamId === t.id ? g.awayProTeamId : g.homeProTeamId } : null;
     }
-    pro[t.id] = { abbr: t.abbrev.toUpperCase(), games };
+    pro[t.id] = { abbr: t.abbrev.toUpperCase(), games, state: board?.teams?.[String(t.id)] || null };
   }
 
   const idx = {
@@ -151,7 +152,11 @@ async function load() {
     const gameInfo = (w) => {
       const g = proTeam.games[w];
       if (!g) return { game: null, opp: "BYE", locked: false };
-      return { game: g, opp: `${g.home ? "vs" : "@"} ${pro[g.oppId]?.abbr || "?"}`, locked: g.date <= now };
+      const locked = g.date <= now;
+      // In progress until ESPN's scoreboard calls it final (a game that kicked off after the snapshot still reads "pre");
+      // without the scoreboard, guess from kickoff (games run about 3.5 hours).
+      const live = locked && (proTeam.state ? proTeam.state !== "post" : now - g.date < 3.5 * 3600e3);
+      return { game: g, opp: `${g.home ? "vs" : "@"} ${pro[g.oppId]?.abbr || "?"}`, locked, live };
     };
     const fromFp = (ix) => {
       const fp = fpFind(ix.pos, pl);
@@ -213,7 +218,7 @@ const L = (p) => p[state.lens];
 function playerCell(p, showPos) {
   const v = L(p);
   const inj = p.injury ? `<span class="inj ${["QUESTIONABLE", "DAY_TO_DAY"].includes(p.injury) ? "q" : ""}">${INJ_SHORT[p.injury] || esc(p.injury)}</span>` : "";
-  const when = state.lens === "ros" ? "" : !v.game ? " · BYE" : ` · ${esc(v.opp)} · ${v.locked ? "started" : kickoff(v.game.date)}`;
+  const when = state.lens === "ros" ? "" : !v.game ? " · BYE" : ` · ${esc(v.opp)} · ${v.live ? `<span class="livetxt">in progress</span>` : v.locked ? "final" : kickoff(v.game.date)}`;
   return `<td class="l pl"><span class="pname">${esc(p.name)}</span>${inj}<span class="pmeta">${showPos ? `${esc(p.pos)} · ` : ""}${esc(p.team)}${when}</span></td>`;
 }
 const projCell = (p) => {
@@ -221,7 +226,8 @@ const projCell = (p) => {
   return `<td class="big">${v.fromEspn ? `<span class="dim" title="No FantasyPros projection; ESPN's shown">${f1(v.proj)}*</span>` : f1(v.proj)}</td>`;
 };
 // This week's actual points, next to the projection (week view only).
-const actualCell = (p) => (state.lens === "ros" ? "" : `<td class="big">${p.week.actual == null ? `<span class="dim">–</span>` : f1(p.week.actual)}</td>`);
+const actualCell = (p) => (state.lens === "ros" ? "" : `<td class="big">${p.week.actual == null ? `<span class="dim">–</span>` : `${p.week.live ? LIVE : ""}${f1(p.week.actual)}`}</td>`);
+const LIVE = `<span class="live" title="Game in progress: points so far">LIVE</span>`;
 const actualHead = () => (state.lens === "ros" ? "" : `<th title="Points actually scored this week (ESPN), once his game has started">Scored</th>`);
 const rankCell = (p) => `<td>${L(p).posRank ? esc(L(p).posRank) : `<span class="dim">–</span>`}</td>`;
 const flexCell = (p) => `<td>${FLEX.has(p.pos) ? (L(p).flexRank ? `FLEX${L(p).flexRank}` : `<span class="dim">–</span>`) : ""}</td>`;
@@ -278,7 +284,7 @@ function renderLineup() {
   const countChips = `<div class="poscount">${counts.map(([pos, n]) => `<span class="${n ? "" : "zero"}"><b>${n}</b>${pos}</span>`).join("")}</div>`;
   $("view-lineup").innerHTML = `${lensInfo()}${countChips}<div class="table-wrap"><table>
     <tr><th class="l">Slot</th><th class="l">Player</th><th class="lockcol"></th>${actualHead()}${projHead()}<th>Pos rank</th><th>Flex rank</th></tr>${body}</table></div>${startLegend}
-    ${state.lens === "ros" ? "" : `<div class="legend"><b>${f1(starterPts(D.mine))}</b> points scored by your starters so far this week. "Scored" is what each player has actually scored (ESPN); "Wk ${D.sp} proj" is his projection.</div>`}
+    ${state.lens === "ros" ? "" : `<div class="legend"><b>${f1(starterPts(D.mine))}</b> points scored by your starters so far this week${liveCount(D.mine) ? `, with ${liveCount(D.mine)} still playing` : ""}. ${LIVE} = game in progress, so the points aren't final. "Scored" is what each player has actually scored (ESPN); "Wk ${D.sp} proj" is his projection.</div>`}
     <div class="legend"><span class="downarrow">✂️</span> = your weakest player at the position by FantasyPros rest-of-season rank, among those outside your top one (top 3 at RB and WR).</div>`;
 }
 
@@ -302,6 +308,7 @@ const SLOT_POS = { 0: ["QB"], 2: ["RB"], 3: ["RB", "WR"], 4: ["WR"], 5: ["WR", "
 const LINEUP_SLOTS = [0, 2, 4, 6, 16, 17, 3, 5, 23, 7]; // flexible slots last
 const isStarter = (p) => p.slotId !== 20 && p.slotId !== 21;
 // Actual points scored this week by the players in a team's starting slots on ESPN.
+const liveCount = (players) => players.filter((p) => p.slotId != null && isStarter(p) && p.week.live).length;
 const starterPts = (players) => players.filter((p) => p.slotId != null && isStarter(p)).reduce((a, p) => a + (p.week.actual || 0), 0);
 
 // Best lineup for this week by projection. Starters whose games have started stay put;
@@ -412,7 +419,7 @@ function renderRankings() {
     rankCache = { D, rows: D.teams.map((t, i) => {
       const best = optimize(t.players, "ros");
       const ros = simRos(t.players, 12345 + i);
-      return { t, week: optimize(t.players, "week").total, ros, base: best.total, depth: ros - best.total, actual: starterPts(t.players) };
+      return { t, week: optimize(t.players, "week").total, ros, base: best.total, depth: ros - best.total, actual: starterPts(t.players), live: liveCount(t.players) };
     }) };
   }
   const rows = rankCache.rows.map((r) => ({ ...r }));
@@ -423,10 +430,10 @@ function renderRankings() {
   const rec = (r) => (r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "");
   const body = rows.map((r, i) => `<tr class="${r.t.mine ? "mine" : ""}"><td class="l slot">${i + 1}</td>
     <td class="l pl"><span class="pname">${esc(r.t.name)}</span><span class="pmeta">${esc(r.t.owner || "No owner")}${r.t.rec ? ` · ${rec(r.t.rec)}` : ""}</span></td>
-    <td class="big">${f1(r[key])}</td><td class="dim">${f1(r[other])} <span class="sm-hide">(#${otherRank.get(r.t.id)})</span></td><td>${f1(r.actual)}</td></tr>`).join("");
+    <td class="big">${f1(r[key])}</td><td class="dim">${f1(r[other])} <span class="sm-hide">(#${otherRank.get(r.t.id)})</span></td><td>${r.live ? `<span class="live" title="${r.live} starter${r.live > 1 ? "s" : ""} still playing">${r.live} LIVE</span>` : ""}${f1(r.actual)}</td></tr>`).join("");
   const label = (k) => (k === "ros" ? "ROS pts" : `Wk ${D.sp} proj`);
   $("view-rank").innerHTML = `<div class="table-wrap"><table><tr><th class="l">#</th><th class="l">Team</th><th>${label(key)}</th><th>${label(other)}</th><th title="Points actually scored this week by each team's starters on ESPN">Scored</th></tr>${body}</table></div>
-    <div class="legend">Each team's best possible lineup from its current roster, using FantasyPros projections: this week's points, and total rest-of-season points (plus a depth bonus: the points bench players are expected to add in weeks they'd outscore a starter, from simulating each remaining week). Ranked by ${key === "ros" ? "rest of season" : "this week"}; switch at the top. "Scored" is what each team's starters have actually scored this week (ESPN).</div>`;
+    <div class="legend">Each team's best possible lineup from its current roster, using FantasyPros projections: this week's points, and total rest-of-season points (plus a depth bonus: the points bench players are expected to add in weeks they'd outscore a starter, from simulating each remaining week). Ranked by ${key === "ros" ? "rest of season" : "this week"}; switch at the top. "Scored" is what each team's starters have actually scored this week (ESPN); ${LIVE} counts the starters whose games are still in progress.</div>`;
 }
 
 // ---------- events ----------
