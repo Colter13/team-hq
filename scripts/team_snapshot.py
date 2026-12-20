@@ -116,6 +116,21 @@ def fp(page):
         return {"error": f"FantasyPros: {e}", "page": page}
 
 
+def scoreboard(week):
+    """Each NFL team's game state this week from ESPN's scoreboard: "pre", "in" (in progress) or "post" (final)."""
+    try:
+        sb = get(f"https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week={week}&dates={SEASON}",
+                 {"User-Agent": UA, "Accept": "application/json"})
+        teams = {}
+        for ev in sb.get("events") or []:
+            state = ((ev.get("status") or {}).get("type") or {}).get("state")
+            for c in ((ev.get("competitions") or [{}])[0]).get("competitors") or []:
+                teams[str(c["team"]["id"])] = state
+        return {"teams": teams}
+    except Exception as e:
+        return {"error": f"NFL scoreboard: {e}"}
+
+
 def leagues():
     if LEAGUE_IDS:
         found = [{"id": i, "name": None, "teamId": None} for i in LEAGUE_IDS]
@@ -168,10 +183,12 @@ def main():
         pages |= {"qb", f"{pre}rb", f"{pre}wr", f"{pre}te", "k", "dst", f"{pre}flex",
                   "ros-qb", f"ros-{pre}rb", f"ros-{pre}wr", f"ros-{pre}te", "ros-k", "ros-dst", f"ros-{pre}flex"}
     data["/api/espn/game?view=proTeamSchedules_wl"] = slim_schedule(game, weeks)
+    for w in sorted(weeks):
+        data[f"/api/nfl/scoreboard?week={w}"] = scoreboard(w)
     with ThreadPoolExecutor(4) as ex:
         for page, d in zip(sorted(pages), ex.map(fp, sorted(pages))):
             data[f"/api/fp/{page}"] = d
-    errors = [k for k, v in data.items() if isinstance(v, dict) and v.get("error")]
+    errors = [k for k, v in data.items() if k.startswith("/api/fp/") and isinstance(v, dict) and v.get("error")]
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     try:  # leave the file alone when nothing changed, so the workflow doesn't commit a new copy every run
         if json.load(open(OUT)).get("data") == json.loads(json.dumps(data)):
