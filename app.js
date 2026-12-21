@@ -192,20 +192,19 @@ async function load() {
   });
   const rostered = new Set(lg.teams.flatMap((t) => t.roster.entries.map((e) => e.playerId)));
   // ESPN moves a free agent to waivers once his game this week starts. Those players can still be claimed,
-  // so they show in the waiver list; recommended moves use only free agents you can add right now.
+  // so they show in the waiver list and recommended moves, marked as waiver claims.
   const pool = fa.players.filter((x) => !rostered.has(x.id)).map((x) => {
     const p = mkPlayer(x.player, { mine: false });
     p.onWaivers = x.status ? x.status === "WAIVERS" : p.week.locked;
     return p;
   });
-  const freeAgents = pool.filter((p) => !p.onWaivers);
-  const onWaivers = pool.filter((p) => p.onWaivers);
+  const available = pool; // free agents and players on waivers
 
   const owner = (base.members || []).find((m) => m.id === myTeam.primaryOwner);
   const fpErrors = [...fpWeek, fpWeekFlex, ...fpRos, fpRosFlex].filter((r) => r.error);
   league.name ||= base.settings.name;
   renderLeagues();
-  D = { leagueName: base.settings.name, teams, sp, weeksLeft: Math.max(1, (base.status?.finalScoringPeriod || sp) - sp + 1), scoringName, slotCounts, mine, freeAgents, onWaivers, fpErrors, fpUpdated: fpWeek.find((d) => !d.error)?.last_updated_ts,
+  D = { leagueName: base.settings.name, teams, sp, weeksLeft: Math.max(1, (base.status?.finalScoringPeriod || sp) - sp + 1), scoringName, slotCounts, mine, available, fpErrors, fpUpdated: fpWeek.find((d) => !d.error)?.last_updated_ts,
     loadedAt: SNAP ? new Date((await SNAP).generated) : new Date(), teamName: myTeam.name, owner: owner ? `${owner.firstName} ${owner.lastName}` : "" };
   render();
 }
@@ -303,13 +302,15 @@ function renderWaivers() {
   const order = (a, b) => L(b).proj - L(a).proj || rankNum(isFlex ? L(a).flexRank : L(a).posRank) - rankNum(isFlex ? L(b).flexRank : L(b).posRank);
   const mine = D.mine.filter(match); // includes players in your IR slot
   const ros = state.lens === "ros";
-  const avail = [...D.freeAgents, ...D.onWaivers].filter((p) => match(p) && (ros || L(p).game)).sort(order).slice(0, MAX_AVAILABLE);
+  // This week: only players who could still play for you this week (game not started yet). Once the
+  // new week starts on Tuesday, that's everyone with a game.
+  const avail = D.available.filter((p) => match(p) && (ros || (p.week.game && !p.week.locked))).sort(order).slice(0, MAX_AVAILABLE);
   const rows = [...mine, ...avail].sort(order);
   const showFlex = isFlex || FLEX.has(tab);
   const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex, true)}${actualCell(p)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
   $("view-waivers").innerHTML = `${lensInfo()}<div class="chips">${WAIVER_TABS.map((p) => `<button data-pos="${p}" class="${p === tab ? "on" : ""}">${p}</button>`).join("")}</div>
     <div class="table-wrap"><table><tr><th class="l">Player</th>${actualHead()}${projHead()}<th>Pos rank</th>${showFlex ? "<th>Flex rank</th>" : ""}</tr>${body}</table></div>
-    ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} players you can pick up${ros ? "" : " with a game this week"}, including ones on waivers (marked; a free agent goes on waivers once his game this week starts), by projected points.</div>`;
+    ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} players you can pick up${ros ? "" : " whose game this week hasn't started"}, including ones on waivers (marked; a free agent goes on waivers once his game this week starts), by projected points.</div>`;
 }
 
 // ---------- recommended moves ----------
@@ -347,7 +348,7 @@ function computeMoves() {
   const get = (fa) => moves.get(fa.id) || moves.set(fa.id, { fa, reasons: [], drop: null, sortKey: 0 }).get(fa.id);
 
   // Rule 1: better than one of my players at his position for the rest of the season.
-  for (const fa of D.freeAgents) {
+  for (const fa of D.available) {
     if (fa.ros.fpProj == null || !(fa.ros.proj > 0)) continue; // FantasyPros-ranked players only
     const worst = mine.filter((p) => p.pos === fa.pos).sort((a, b) => a.ros.proj - b.ros.proj)[0];
     if (worst && fa.ros.proj > worst.ros.proj) {
@@ -358,7 +359,7 @@ function computeMoves() {
     }
   }
   // Rule 2: would make my best lineup this week.
-  for (const fa of D.freeAgents) {
+  for (const fa of D.available) {
     if (!fa.week.game || fa.week.locked) continue;
     const withFa = optimize([...mine, { ...fa, slotId: 20 }]);
     if (!withFa.ids.has(fa.id)) continue;
@@ -400,11 +401,11 @@ function computeMoves() {
 function renderMoves() {
   const moves = computeMoves();
   const body = moves.length ? moves.map((m) => `<div class="move"><div class="ic ${m.caution ? "warn" : "up"}">${m.caution ? "!" : "+"}</div><div>
-      <div class="t">Add ${esc(m.fa.name)} <span class="dim">· ${esc(m.fa.pos)} · ${esc(m.fa.team)}</span>${m.drop ? ` <span class="dim">→ drop</span> <span class="${D.startIds.has(m.drop.id) ? "pill start" : "pill mine"}">${esc(m.drop.name)}</span>` : ""}</div>
+      <div class="t">${m.fa.onWaivers ? "Claim" : "Add"} ${esc(m.fa.name)} <span class="dim">· ${esc(m.fa.pos)} · ${esc(m.fa.team)}${m.fa.onWaivers ? " · waivers" : ""}</span>${m.drop ? ` <span class="dim">→ drop</span> <span class="${D.startIds.has(m.drop.id) ? "pill start" : "pill mine"}">${esc(m.drop.name)}</span>` : ""}</div>
       ${m.reasons.map((r) => `<div class="d">${esc(r)}</div>`).join("")}</div></div>`).join("")
-    : `<p class="dim">No moves right now. Every free agent projects below your players at his position for the rest of the season, and none would crack your lineup this week.</p>`;
-  $("view-moves").innerHTML = `<h2>Recommended moves <small>free agents you can add now</small></h2>${body}
-    <div class="legend">A move shows up when a free agent projects more rest-of-season points than one of your players at his position, or would make your best lineup this week. If another free agent at the same position projects more both this week and rest of season, only the better one is shown. Yellow means the two projections disagree: the free agent is ahead on one (this week or rest of season) and your player is ahead on the other. Projections are FantasyPros' only; a player they don't project counts as 0.</div>`;
+    : `<p class="dim">No moves right now. Every free agent and player on waivers projects below your players at his position for the rest of the season, and none would crack your lineup this week.</p>`;
+  $("view-moves").innerHTML = `<h2>Recommended moves <small>free agents and waiver claims</small></h2>${body}
+    <div class="legend">A move shows up when a free agent or a player on waivers ("Claim") projects more rest-of-season points than one of your players at his position, or would make your best lineup this week. If another available player at the same position projects more both this week and rest of season, only the better one is shown. Yellow means the two projections disagree: the free agent is ahead on one (this week or rest of season) and your player is ahead on the other. Projections are FantasyPros' only; a player they don't project counts as 0.</div>`;
 }
 
 // ---------- team rankings ----------
