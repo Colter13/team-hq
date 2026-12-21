@@ -102,7 +102,7 @@ async function load() {
 
   const projStats = { value: 1, additionalValue: [`11${season}${sp}`, `10${season}`, `01${season}${sp}`] };
   const faFilter = { players: {
-    filterStatus: { value: ["FREEAGENT", "WAIVERS"] }, // free agents, plus players on waivers (rest of season only)
+    filterStatus: { value: ["FREEAGENT", "WAIVERS"] }, // free agents, plus players on waivers (waiver list only)
     filterSlotIds: { value: [0, 2, 4, 6, 16, 17] },
     sortPercOwned: { sortPriority: 1, sortAsc: false },
     limit: 300,
@@ -192,7 +192,7 @@ async function load() {
   });
   const rostered = new Set(lg.teams.flatMap((t) => t.roster.entries.map((e) => e.playerId)));
   // ESPN moves a free agent to waivers once his game this week starts. Those players can still be claimed,
-  // so they show in the rest-of-season waiver list; everything else uses only free agents you can add right now.
+  // so they show in the waiver list; recommended moves use only free agents you can add right now.
   const pool = fa.players.filter((x) => !rostered.has(x.id)).map((x) => {
     const p = mkPlayer(x.player, { mine: false });
     p.onWaivers = x.status ? x.status === "WAIVERS" : p.week.locked;
@@ -303,13 +303,13 @@ function renderWaivers() {
   const order = (a, b) => L(b).proj - L(a).proj || rankNum(isFlex ? L(a).flexRank : L(a).posRank) - rankNum(isFlex ? L(b).flexRank : L(b).posRank);
   const mine = D.mine.filter(match); // includes players in your IR slot
   const ros = state.lens === "ros";
-  const avail = (ros ? [...D.freeAgents, ...D.onWaivers] : D.freeAgents).filter((p) => match(p) && (ros || L(p).game)).sort(order).slice(0, MAX_AVAILABLE);
+  const avail = [...D.freeAgents, ...D.onWaivers].filter((p) => match(p) && (ros || L(p).game)).sort(order).slice(0, MAX_AVAILABLE);
   const rows = [...mine, ...avail].sort(order);
   const showFlex = isFlex || FLEX.has(tab);
-  const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex, ros)}${actualCell(p)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
+  const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex, true)}${actualCell(p)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
   $("view-waivers").innerHTML = `${lensInfo()}<div class="chips">${WAIVER_TABS.map((p) => `<button data-pos="${p}" class="${p === tab ? "on" : ""}">${p}</button>`).join("")}</div>
     <div class="table-wrap"><table><tr><th class="l">Player</th>${actualHead()}${projHead()}<th>Pos rank</th>${showFlex ? "<th>Flex rank</th>" : ""}</tr>${body}</table></div>
-    ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} ${ros ? "players you can pick up, including ones on waivers (marked; a free agent goes on waivers once his game this week starts)" : "free agents you can add right now (players on waivers aren't shown)"}, by projected points.</div>`;
+    ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} players you can pick up${ros ? "" : " with a game this week"}, including ones on waivers (marked; a free agent goes on waivers once his game this week starts), by projected points.</div>`;
 }
 
 // ---------- recommended moves ----------
