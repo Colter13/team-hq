@@ -84,7 +84,7 @@ def slim_roster(lg, sp):
 
 
 def slim_fa(fa, sp):
-    return {"players": [{"id": x["id"], "player": slim_player(x["player"], sp)} for x in fa.get("players", [])]}
+    return {"players": [{"id": x["id"], "status": x.get("status"), "player": slim_player(x["player"], sp)} for x in fa.get("players", [])]}
 
 
 def slim_schedule(game, weeks):
@@ -170,7 +170,7 @@ def main():
         q = f"view=mRoster&scoringPeriodId={sp}"
         data[f"/api/espn/league/{lid}?{q}"] = slim_roster(espn(f"/segments/0/leagues/{lid}", q), sp)
         fa_filter = {"players": {
-            "filterStatus": {"value": ["FREEAGENT"]},
+            "filterStatus": {"value": ["FREEAGENT", "WAIVERS"]},  # waivers: e.g. free agents whose game this week has started
             "filterSlotIds": {"value": [0, 2, 4, 6, 16, 17]},
             "sortPercOwned": {"sortPriority": 1, "sortAsc": False},
             "limit": 300,
