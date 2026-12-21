@@ -10,6 +10,7 @@ const FLEX = new Set(["RB", "WR", "TE"]);
 const FP_TEAM = { WSH: "WAS", JAX: "JAC" }; // ESPN abbreviation -> FantasyPros abbreviation
 const INJ_SHORT = { QUESTIONABLE: "Q", DOUBTFUL: "D", OUT: "O", INJURY_RESERVE: "IR", SUSPENSION: "SSPD", DAY_TO_DAY: "DTD" };
 const MAX_AVAILABLE = 10; // free agents shown per position
+const MAX_ROSTERED = 20; // rest of season: players on other teams shown per position, alongside the free agents
 
 const state = { view: "lineup", pos: "QB", lens: "week", league: new URLSearchParams(location.search).get("league") || localStorage.getItem("league") };
 let LEAGUES = null; // [{id, name, teamId}] from /api/leagues
@@ -187,7 +188,7 @@ async function load() {
     const info = base.teams.find((b) => b.id === t.id) || {};
     return {
       id: t.id, name: info.name || `Team ${t.id}`, owner: memberName(info.primaryOwner), rec: info.record?.overall, mine: t.id === myTeam.id,
-      players: t.id === myTeam.id ? mine : t.roster.entries.map((e) => mkPlayer(e.playerPoolEntry.player, { slotId: e.lineupSlotId, mine: false })),
+      players: t.id === myTeam.id ? mine : t.roster.entries.map((e) => mkPlayer(e.playerPoolEntry.player, { slotId: e.lineupSlotId, mine: false, ownerTeam: info.name || `Team ${t.id}` })),
     };
   });
   const rostered = new Set(lg.teams.flatMap((t) => t.roster.entries.map((e) => e.playerId)));
@@ -214,11 +215,13 @@ const startLegend = `<div class="legend"><span class="key start"></span> should 
 const lensLabel = (l) => (l === "week" ? `Week ${D.sp}` : "Rest of season");
 const L = (p) => p[state.lens];
 
-function playerCell(p, showPos) {
+function playerCell(p, showPos, showOwner) {
   const v = L(p);
   const inj = p.injury ? `<span class="inj ${["QUESTIONABLE", "DAY_TO_DAY"].includes(p.injury) ? "q" : ""}">${INJ_SHORT[p.injury] || esc(p.injury)}</span>` : "";
   const when = state.lens === "ros" ? "" : !v.game ? " · BYE" : ` · ${esc(v.opp)} · ${v.live ? "in progress" : v.locked ? "final" : kickoff(v.game.date)}`;
-  return `<td class="l pl"><span class="pname">${esc(p.name)}</span>${inj}<span class="pmeta">${showPos ? `${esc(p.pos)} · ` : ""}${esc(p.team)}${when}</span></td>`;
+  // Rest of season, the waiver list includes players on other teams: say whose they are.
+  const owner = showOwner && !p.mine ? ` · ${p.ownerTeam ? esc(p.ownerTeam) : "<b>Free agent</b>"}` : "";
+  return `<td class="l pl"><span class="pname">${esc(p.name)}</span>${inj}<span class="pmeta">${showPos ? `${esc(p.pos)} · ` : ""}${esc(p.team)}${when}${owner}</span></td>`;
 }
 const projCell = (p) => {
   const v = L(p);
@@ -294,12 +297,14 @@ function renderWaivers() {
   const order = (a, b) => L(b).proj - L(a).proj || rankNum(isFlex ? L(a).flexRank : L(a).posRank) - rankNum(isFlex ? L(b).flexRank : L(b).posRank);
   const mine = D.mine.filter(match); // includes players in your IR slot
   const avail = D.freeAgents.filter((p) => match(p) && (state.lens === "ros" || L(p).game)).sort(order).slice(0, MAX_AVAILABLE);
-  const rows = [...mine, ...avail].sort(order);
+  // Rest of season also shows players on the other teams, so you can see where yours stand league-wide.
+  const others = state.lens !== "ros" ? [] : D.teams.filter((t) => !t.mine).flatMap((t) => t.players).filter(match).sort(order).slice(0, MAX_ROSTERED);
+  const rows = [...mine, ...avail, ...others].sort(order);
   const showFlex = isFlex || FLEX.has(tab);
-  const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex)}${actualCell(p)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
+  const body = rows.map((p) => `<tr class="${rowClass(p)}">${playerCell(p, isFlex, state.lens === "ros")}${actualCell(p)}${projCell(p)}${rankCell(p)}${showFlex ? flexCell(p) : ""}</tr>`).join("");
   $("view-waivers").innerHTML = `${lensInfo()}<div class="chips">${WAIVER_TABS.map((p) => `<button data-pos="${p}" class="${p === tab ? "on" : ""}">${p}</button>`).join("")}</div>
     <div class="table-wrap"><table><tr><th class="l">Player</th>${actualHead()}${projHead()}<th>Pos rank</th>${showFlex ? "<th>Flex rank</th>" : ""}</tr>${body}</table></div>
-    ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} free agents you can add right now, by projected points. Players on waivers aren't shown.</div>`;
+    ${startLegend}<div class="legend">Your ${isFlex ? "RBs, WRs and TEs" : `${esc(tab)}s`} (highlighted) plus the top ${MAX_AVAILABLE} free agents you can add right now${state.lens === "ros" ? ` and the top ${MAX_ROSTERED} players on other teams` : ""}, by projected points. Players on waivers aren't shown.</div>`;
 }
 
 // ---------- recommended moves ----------
