@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft Assistant</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="draft.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Draft Assistant</h1>
+    <div class="sub" id="sub">Loading the player board…</div>
+    <div class="chips leagues" id="leagues"></div>
+  </div>
+  <a class="ghost" href="../">Team HQ</a>
+</header>
+<main>
+  <div id="error" class="error" hidden></div>
+  <div id="practice" class="notice" hidden></div>
+  <section id="setup"></section>
+  <div class="cols">
+    <div>
+      <section id="clock" aria-live="polite"></section>
+      <section id="board">
+        <h2>Players</h2>
+        <input id="search" type="search" placeholder="Search by name or team" aria-label="Search players" autocomplete="off">
+        <div class="chips" id="pos"></div>
+        <div class="table-wrap" id="players"></div>
+        <div class="legend"><b>Value</b> is season points above what you could pick up on waivers at that position. <b>Rank</b> is where the player usually gets drafted on ESPN.</div>
+      </section>
+    </div>
+    <div>
+      <section id="roster"></section>
+      <section id="log"></section>
+    </div>
+  </div>
+  <p class="foot" id="foot"></p>
+</main>
+<script src="engine.js"></script>
+<script src="draft.js"></script>
+</body>
+</html>

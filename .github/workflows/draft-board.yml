@@ -1,0 +1,39 @@
+name: Refresh draft board
+
+# Rebuilds draft/data/board.json for the Draft Assistant: ESPN's draft ranks and projections, FantasyPros'
+# draft ranks, and your leagues' draft settings. Uses secrets ESPN_S2 and SWID.
+on:
+  schedule:
+    - cron: "41 11 * 5-9 *" # every day from May through September
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: [scripts/draft_board.py, .github/workflows/draft-board.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: draft-board
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build board
+        env:
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          SWID: ${{ secrets.SWID }}
+        run: python3 scripts/draft_board.py
+      - name: Commit if changed
+        run: |
+          git add draft/data
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git config user.name "team-hq-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh draft board"
+          git pull --rebase --autostash
+          git push
