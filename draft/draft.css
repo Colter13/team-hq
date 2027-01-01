@@ -1,0 +1,30 @@
+/* Draft Assistant: adds to Team HQ's style.css */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.notice { background: var(--soft); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
+#setup { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px 16px; }
+#setup label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+select, input[type="search"] { font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+input[type="search"] { width: 100%; margin-bottom: 10px; }
+#setup .ghost { margin-left: auto; }
+#clock.mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#clock .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sug { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.sug .why { color: var(--muted); font-size: 13px; }
+.sug button { grid-column: 2; grid-row: 1 / span 2; }
+.sug.best .pname { font-size: 18px; }
+.sug .cost { color: var(--muted); font-size: 13px; font-weight: 400; }
+.pick { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 7px 12px; min-height: 36px; font-weight: 600; font-size: 14px; }
+.pick.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+.busy { opacity: 0.55; }
+#players { max-height: 70vh; overflow-y: auto; }
+#players th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+#players tr.tier td { border-top: 2px solid var(--line); }
+#roster select { max-width: 100%; }
+.slotrow, .logrow { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.slotrow .who, .logrow .who { flex: 1; min-width: 0; }
+.logrow .no { color: var(--muted); font-size: 12px; width: 38px; flex: none; font-variant-numeric: tabular-nums; }
+.logrow.mine { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.link { border: none; background: none; color: var(--accent); padding: 4px; font-size: 13px; }
+#log .list { max-height: 360px; overflow-y: auto; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); gap: 0; } }
